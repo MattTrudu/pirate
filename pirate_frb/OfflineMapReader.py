@@ -23,6 +23,8 @@ zero.
 
 from __future__ import annotations
 
+from copy import deepcopy
+import json
 import operator
 import os
 import re
@@ -34,6 +36,7 @@ import cupy as cp
 from .ArgmaxMetadata import (
     read_argmax_metadata, validate_snr_map_format, validate_saved_time_sample_ms,
 )
+from .OfflineProducer import canonical_producer_key
 
 
 _SNRMAP_RE = re.compile(r"^frame_b(\d+)_t(\d+)_snrmap\.asdf$")
@@ -169,9 +172,10 @@ class OfflineMapReader:
     Construction discovers files named
     `frame_b<BEAM>_t<CHUNK>_snrmap.asdf`, checks their ASDF schema and source
     coordinates, and reconstructs a :class:`DedispersionPlan` from the first
-    file's embedded `config_yaml` and `plan_yaml`.  Every later file must
-    contain exactly equal serialized plan text and maps whose shape and dtype agree
-    with that reconstructed plan.  Source chunks must be contiguous within a
+    file's embedded `config_yaml` and `plan_yaml`. Every distinct actual producer
+    is reconstructed and validated. Effective beam capacity may differ between
+    assignments, while scientific configuration, tree geometry, decoder metadata,
+    map shapes and dtypes must agree. Source chunks must be contiguous within a
     beam, although different compatible beam groups may cover different chunk
     intervals.
 
@@ -310,12 +314,20 @@ class OfflineMapReader:
         self.chunks_by_beam = chunks_by_beam
         self.coverage = tuple(sorted(files))
 
-        # The first file supplies the authoritative serialized plan.  All maps
-        # are checked against the same reconstructed object, while exact YAML,
-        # per-tree shape, and dtype equality prevents accidental mixing of two
-        # producer runs that happen to share filenames.
+        # Reconstruct every distinct actual producer before comparing scientific
+        # geometry. Effective beam capacity is allowed to vary by assignment;
+        # raw plans are retained for provenance and never rewritten to match.
         reference = None
+        reference_config_yaml = reference_plan_yaml = None
+        plans = {}
+        producers = {}
+        producer_by_beam = {}
         starts_by_beam = {beam: [] for beam in self.beam_ids}
+        ends_by_beam = {beam: [] for beam in self.beam_ids}
+        observation_presence = None
+        observation_reference = None
+        source_observation = None
+        observation_by_beam = {}
         for beam_id, source_chunk_index in self.coverage:
             path = files[(beam_id, source_chunk_index)]
             try:
@@ -327,11 +339,14 @@ class OfflineMapReader:
                         saved.get("config_yaml"), "config_yaml"
                     )
                     plan_yaml = _require_text(saved.get("plan_yaml"), "plan_yaml")
-                    if reference is None:
+                    producer_key = (config_yaml, plan_yaml)
+                    if producer_key not in plans:
                         config = DedispersionConfig.from_yaml_string(config_yaml)
+                        config.validate()
                         plan = DedispersionPlan.from_yaml_string(config, plan_yaml)
+                        plans[producer_key] = plan
                     else:
-                        plan = self.plan
+                        plan = plans[producer_key]
                     dcores = read_argmax_metadata(
                         saved, ntrees=int(plan.ntrees),
                         douts=tuple(int(t.nt_ds) // int(t.nt_out) for t in plan.trees),
@@ -374,6 +389,57 @@ class OfflineMapReader:
                                 "producer start chunk is after the source chunk"
                             )
                     starts_by_beam[beam_id].append(producer_start)
+                    observation = saved.get("source_observation")
+                    present = observation is not None
+                    if observation_presence is None:
+                        observation_presence = present
+                    elif observation_presence != present:
+                        raise ValueError("source observation provenance is present in only some maps")
+                    physical_end = None
+                    if observation is not None:
+                        if not isinstance(observation, dict):
+                            raise ValueError("source_observation must be a mapping")
+                        ntime = _integer(observation.get("ntime_unpadded"),
+                                         "source observation unpadded length")
+                        if ntime <= 0 or producer_start is None:
+                            raise ValueError("source observation needs positive length and known producer start")
+                        expected_chunks = (ntime + int(plan.nt_in) - 1) // int(plan.nt_in)
+                        declared_chunks = observation.get("total_input_chunks", expected_chunks)
+                        if _integer(declared_chunks, "source observation total chunks") != expected_chunks:
+                            raise ValueError("source observation length and total chunks disagree")
+                        physical_end = producer_start + expected_chunks
+                        if source_chunk_index >= physical_end:
+                            raise ValueError("saved map chunk is beyond the true observation end")
+                        if observation.get("chunk_samples", int(plan.nt_in)) != int(plan.nt_in):
+                            raise ValueError("source observation chunk length disagrees with producer")
+                        if "sample_ns" in observation:
+                            sample_ns = _integer(observation['sample_ns'], 'source sample_ns')
+                            if sample_ns <= 0 or not np.isclose(sample_ns / 1.e6,
+                                    float(plan.config.time_sample_ms), rtol=0, atol=1.e-12):
+                                raise ValueError("source observation cadence disagrees with producer")
+                            centre = observation.get('first_bin_unix_ns_twice')
+                            clock = saved.get('xengine_timing')
+                            if centre is not None and isinstance(clock, dict):
+                                centre = _integer(centre, 'source first-bin centre')
+                                edge = _integer(clock.get('unix_ns_at_seq_0'), 'producer clock epoch')
+                                if centre != 2 * edge + sample_ns:
+                                    raise ValueError("source observation centre and producer clock disagree")
+                        # The resolved single-beam pointing can change with
+                        # chunk epoch. Processing-prefix declarations can also
+                        # differ between independently saved beam streams.
+                        # Everything describing the underlying observation must
+                        # remain invariant, including its exact clock and source.
+                        common = {key: value for key, value in observation.items()
+                                  if key not in ('beam', 'processed_input_chunks', 'complete_observation')}
+                        signature = json.dumps(common, sort_keys=True, allow_nan=False,
+                            default=lambda value: value.tolist())
+                        if observation_reference is None:
+                            observation_reference = signature
+                            source_observation = deepcopy(common)
+                        elif signature != observation_reference:
+                            raise ValueError("source observation identity or length differs between maps")
+                        observation_by_beam.setdefault(beam_id, deepcopy(dict(observation)))
+                    ends_by_beam[beam_id].append(physical_end)
 
                     # Tree grids are intrinsically ragged: each plan tree has
                     # its own downsampling and output DM count.  Validate each
@@ -431,8 +497,8 @@ class OfflineMapReader:
                     # later concatenation must not silently promote precision
                     # or reinterpret the argmax token representation.
                     metadata = (
-                        config_yaml,
-                        plan_yaml,
+                        canonical_producer_key(config_yaml, plan_yaml, dcores,
+                                               saved["argmax_encoding"]),
                         tuple(shapes),
                         tuple(snr_dtypes),
                         tuple(argmax_dtypes),
@@ -442,11 +508,22 @@ class OfflineMapReader:
                     if reference is None:
                         reference = metadata
                         self.plan = plan
+                        reference_config_yaml, reference_plan_yaml = config_yaml, plan_yaml
                     elif metadata != reference:
                         raise ValueError(
                             "producer config, plan, Dcores, encoding, tree shapes, or dtypes "
                             "differ from the first file"
                         )
+                    identity = (config_yaml, plan_yaml, dcores, saved["argmax_encoding"])
+                    if beam_id in producer_by_beam and producer_by_beam[beam_id] != identity:
+                        raise ValueError(f"beam {beam_id} changes producer metadata between chunks")
+                    producer_by_beam[beam_id] = identity
+                    if identity not in producers:
+                        producers[identity] = dict(producer_id=len(producers), beam_ids=[],
+                            config_yaml=config_yaml, plan_yaml=plan_yaml, dcores=list(dcores),
+                            argmax_encoding=saved["argmax_encoding"])
+                    if beam_id not in producers[identity]["beam_ids"]:
+                        producers[identity]["beam_ids"].append(beam_id)
             # Add the concrete pathname without swallowing validation detail.
             except (KeyError, TypeError, ValueError, RuntimeError) as exc:
                 raise ValueError(f"{path}: {exc}") from exc
@@ -465,19 +542,48 @@ class OfflineMapReader:
         # Publish the immutable scientific/layout facts used by downstream
         # geometry builders and bounded loaders.  No map arrays remain open.
         self.producer_start_by_beam = starts
-        self.config_yaml = reference[0]
-        self.plan_yaml = reference[1]
-        self.tree_shapes = reference[2]
-        self.snr_dtypes = reference[3]
-        self.argmax_dtypes = reference[4]
-        self.dcores = reference[5]
-        self.argmax_encoding = reference[6]
+        self.physical_end_by_beam = {}
+        for beam_id, values in ends_by_beam.items():
+            if any(value != values[0] for value in values[1:]):
+                raise ValueError(f"beam {beam_id} has inconsistent source observation length")
+            self.physical_end_by_beam[beam_id] = values[0]
+        self.producer_assignments = list(producers.values())
+        self.source_observation_by_beam = observation_by_beam
+        self.source_observation = source_observation
+        if self.source_observation is not None:
+            self.source_observation['beam_ids'] = list(self.beam_ids)
+            self.source_observation['beams'] = [deepcopy(observation_by_beam[beam]['beam'])
+                for beam in self.beam_ids if 'beam' in observation_by_beam[beam]]
+            self.source_observation['pointing_record_origin'] = 'first saved map per real beam'
+        self.config_yaml = reference_config_yaml
+        self.plan_yaml = reference_plan_yaml
+        self.tree_shapes = reference[1]
+        self.snr_dtypes = reference[2]
+        self.argmax_dtypes = reference[3]
+        self.dcores = reference[4]
+        self.argmax_encoding = reference[5]
         self.ntrees = int(self.plan.ntrees)
         self.nt_in = int(self.plan.nt_in)
         self.nfreq = int(self.plan.nfreq)
         self.time_sample_ms = float(self.plan.config.time_sample_ms)
         if not np.isfinite(self.time_sample_ms) or self.time_sample_ms <= 0.0:
             raise ValueError("producer plan has an invalid time_sample_ms")
+
+    def reaches_physical_end(self, beam_ids, selected_chunks):
+        """Distinguish a complete saved stream from a deliberately saved prefix.
+
+        Legacy maps lacking observation length retain their established policy:
+        the end of their discovered contiguous stream is treated as physical.
+        """
+        if not selected_chunks:
+            return False
+        for beam in beam_ids:
+            if tuple(selected_chunks) != self.chunks_by_beam[beam]:
+                return False
+            end = self.physical_end_by_beam[beam]
+            if end is not None and selected_chunks[-1] + 1 != end:
+                return False
+        return True
 
     def iter_beam_batches(self, beam_batch_size=1):
         """Yield deterministic, temporally compatible beam batches.
@@ -515,12 +621,13 @@ class OfflineMapReader:
             key = (
                 self.chunks_by_beam[beam_id],
                 self.producer_start_by_beam[beam_id],
+                self.physical_end_by_beam[beam_id],
             )
             compatible.setdefault(key, []).append(beam_id)
 
         # Beam IDs entered the dictionary in sorted order, so each bounded
         # slice has stable ordering and aligns reproducibly with GPU beam axis 0.
-        for (chunks, producer_start), beams in compatible.items():
+        for (chunks, producer_start, _physical_end), beams in compatible.items():
             for first in range(0, len(beams), size):
                 yield BeamBatch(
                     beam_ids=tuple(beams[first:first + size]),

@@ -18,6 +18,7 @@ docs = [
 
 [project.scripts]
 pirate_frb = "pirate_frb.__main__:main"
+run_offline_search = "pirate_frb.run_offline_search:main"
 
 [build-system]
 build-backend = 'pipmake'

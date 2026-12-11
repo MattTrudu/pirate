@@ -402,6 +402,12 @@ PYFILES = \
   pirate_frb/run_rpc_status.py \
   pirate_frb/run_toy_grouper.py \
   pirate_frb/run_offline_dedisperser.py \
+  pirate_frb/run_offline_search.py \
+  pirate_frb/OfflineSearch.py \
+  pirate_frb/OfflineSearchGpu.py \
+  pirate_frb/OfflineSearchInput.py \
+  pirate_frb/OfflineSearchSource.py \
+  pirate_frb/OfflineProducer.py \
   pirate_frb/OfflineMapReader.py \
   pirate_frb/FrbOfflineGrouper.py \
   pirate_frb/run_offline_grouper.py \
@@ -487,6 +493,11 @@ PYFILES = \
   pirate_frb/tests/test_network.py \
   pirate_frb/tests/test_offline_grouper.py \
   pirate_frb/tests/test_offline_grouper_streaming.py \
+  pirate_frb/tests/test_offline_search_input.py \
+  pirate_frb/tests/test_offline_search_merge.py \
+  pirate_frb/tests/test_offline_search_gpu_orchestration.py \
+  pirate_frb/tests/test_offline_producer.py \
+  pirate_frb/tests/test_offline_maps_capacity.py \
   pirate_frb/tests/test_grouper_config.py \
   pirate_frb/tests/test_packaging.py \
   pirate_frb/tests/test_bowtie_peakfinding.py \
@@ -653,6 +664,11 @@ SDIST_FILES += environment_minimal.yml environment_dev.yml asdf-cxx/LICENSE.rst
 SDIST_FILES += examples/README.md examples/simple_frb/README.md examples/chord_8beams/README.md
 SDIST_FILES += examples/simple_frb/generate.py examples/simple_frb/observation.yml examples/simple_frb/dedispersion.yml
 SDIST_FILES += examples/dm_boundary/README.md examples/dm_boundary/run.py examples/dm_boundary/observation.yml
+SDIST_FILES += docs/source/offline_search.md docs/source/index.md
+SDIST_FILES += examples/offline_search/README.md examples/offline_search/dedispersion.yml examples/offline_search/grouper.yml
+SDIST_FILES += validation/build_prebuilt_wheel.py
+SDIST_FILES += validation/offline_search_gpu.py validation/offline_search_gpu.sbatch validation/offline_search_install.sbatch
+SDIST_FILES += validation/offline_search_multigpu.py validation/offline_search_multigpu.sbatch validation/offline_search_results.md
 SDIST_FILES += AIclassifier/README.md AIclassifier/requirements.txt AIclassifier/RetrieveEvent.ipynb
 SDIST_FILES += AIclassifier/data/events.asdf AIclassifier/data/frame_b1_t19_snrmap.asdf
 SDIST_FILES += grpc/finalize_grpc_stubs.py grpc/wrap_ndebug.py

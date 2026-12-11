@@ -180,6 +180,9 @@ def _write_snr_asdf(filename, input_filename, frame, od, snr_maps, argmax_maps,
         to_yaml_string = getattr(metadata, "to_yaml_string", None)
         if callable(to_yaml_string):
             asdf_tree["xengine_metadata_yaml"] = to_yaml_string()
+    observation_metadata = getattr(frame, "observation_metadata", None)
+    if observation_metadata is not None:
+        asdf_tree["source_observation"] = observation_metadata
     _validate_snr_asdf_tree(asdf_tree)
     asdf.AsdfFile(asdf_tree).write_to(filename)
 

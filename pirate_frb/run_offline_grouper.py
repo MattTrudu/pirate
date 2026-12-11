@@ -189,7 +189,9 @@ def _extract_beam_batch(
         processor.process_chunk(
             maps.snr_by_tree, maps.argmax_by_tree, source_chunk
         )
-    complete = len(selected) == len(all_chunks)
+    end_check = getattr(loader, "reaches_physical_end", None)
+    complete = (end_check(beam_batch.beam_ids, selected) if end_check is not None
+                else len(selected) == len(all_chunks))
     processor.finish(physical_end=complete)
     return processor.coverage, processor.startup_status, complete
 
@@ -382,6 +384,9 @@ def run_offline_grouper(
         startup_by_beam=startup_by_beam,
         complete=all_complete,
     )
+    metadata["producer_assignments"] = loader.producer_assignments
+    if loader.source_observation is not None:
+        metadata['source_observation'] = loader.source_observation
     written = write_trigger_catalog(
         output,
         catalog_batches,

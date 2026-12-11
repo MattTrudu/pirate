@@ -941,8 +941,10 @@ def write_trigger_catalog(
     )
     os.close(fd)
     try:
+        # ASDF writes block checksums by default; write_checksums is not a
+        # supported write_to keyword in ASDF 5.1.
         asdf.AsdfFile(tree).write_to(
-            temporary, all_array_compression=compression, write_checksums=True)
+            temporary, all_array_compression=compression)
         # Validate what ASDF actually serialized, not merely the source dict.
         # Eager loading also forces checksum/decompression errors before the
         # destination name becomes visible.
