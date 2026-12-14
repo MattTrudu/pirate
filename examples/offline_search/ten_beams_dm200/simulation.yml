@@ -1,0 +1,57 @@
+output: observation.asdf
+start_utc: '2026-01-01T00:00:00Z'
+duration: 80.0
+seed: 12345
+noise_variance: 1.0
+gulp: auto
+workers: 10
+beam_model:
+  array: pathfinder
+  primary_pointing:
+    x_tel: 0.0
+    y_tel: 0.0
+  beams:
+  - mode: tracking
+    ra_deg: 341.5416313508197
+    dec_deg: 48.955389307526154
+  - mode: tracking
+    ra_deg: 341.5416313508197
+    dec_deg: 49.205389307526154
+  - mode: tracking
+    ra_deg: 341.7872981704683
+    dec_deg: 49.146640337532205
+  - mode: tracking
+    ra_deg: 341.91689329395956
+    dec_deg: 48.99819314026594
+  - mode: tracking
+    ra_deg: 341.87052094851634
+    dec_deg: 48.82992094845564
+  - mode: tracking
+    ra_deg: 341.67123632466956
+    dec_deg: 48.72039330236407
+  - mode: tracking
+    ra_deg: 341.41202637696995
+    dec_deg: 48.72039330236406
+  - mode: tracking
+    ra_deg: 341.21274175312317
+    dec_deg: 48.82992094845564
+  - mode: tracking
+    ra_deg: 341.16636940767995
+    dec_deg: 48.99819314026594
+  - mode: tracking
+    ra_deg: 341.2959645311712
+    dec_deg: 49.146640337532205
+pulses:
+- toa_s: 40.0
+  dm: 200.0
+  width_sigma_ms: 2.1233045007200477
+  snr: 100.0
+  scattering_ms_1ghz: 0.0
+  scattering_index: -4.0
+  spectral_index: 0.0
+  spectral_running: 0.0
+  ra_deg: 341.5416313508197
+  dec_deg: 48.955389307526154
+log: true
+overwrite: false
+dedispersion_config: dedispersion.yml

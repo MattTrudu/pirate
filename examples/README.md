@@ -9,6 +9,7 @@ with its native dependencies, NVIDIA GPU and compiled CHORD kernels available.
 | [Eight beams](chord_8beams/README.md) | [observation.yml](chord_8beams/observation.yml) | Live search with three broadband/narrowband bursts and subband/early-trigger trees. |
 | [FRB at a DM boundary](dm_boundary/README.md) | [observation.yml](dm_boundary/observation.yml) | One native burst at the first primary-tree boundary; verifies that peaks from both trees become members of one event. |
 | [Combined offline search](offline_search/README.md) | Separate dedispersion and grouper YAMLs | Read an intensity observation ASDF directly, with optional saved maps and multiple GPU workers. |
+| [Ten-beam DM-200 test](offline_search/ten_beams_dm200/README.md) | Portable simulation, dedispersion and grouper YAMLs | Approximately 80 seconds, 28,160 channels and 1 ms bins for full-size cluster testing. |
 
 The [classifier window notebook](../AIclassifier/README.md) uses a small saved
 result from the one-beam example to locate an event and extract its DM-time
