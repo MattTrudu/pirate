@@ -63,8 +63,20 @@ continuous-template recovery from the coarse, finite trial bank.
 
 The JSON report and products are under
 `/project/6004619/mtrudu/offline_search_validation_20261211/job-10039834/`.
-The focused two-device comparison is queued as job **10041547**. It compares
-both workers' combined catalogue against this independent single-device result.
+The focused two-device comparison **10041547 passed** on `fc10519`, using two
+physical NVIDIA H100 80GB HBM3 GPUs (132 SMs and 85,031,190,528 bytes each).
+Both GPU workers processed an assignment: GPU 0 handled the first six real
+beams, while GPU 1 handled beam 80 with four effective slots. The combined
+catalogue contained the same eight events and matched the independent
+single-device baseline's event/member rows and coverage using the comparison
+tolerances above. This verifies actual processing on both devices and the
+merged result for the tested geometry.
+
+The search took 47.717 seconds including worker startup/JIT. Slurm elapsed time
+was 2m06s, with a recorded batch peak RSS of 1,252,248 KiB. Products and the
+hardware, timing and memory report are under
+`/project/6004619/mtrudu/offline_search_validation_20261211/multigpu-10041547/`.
+All three final validation jobs completed with exit code `0:0`.
 
 `offline_search_install.sbatch` builds and installs a wheel into a separate
 validation environment, invokes the installed console command, and compares
@@ -79,8 +91,7 @@ package, rather than the source checkout, was being imported. Products and
 `result.json` are under
 `/project/6004619/mtrudu/offline_search_validation_20261211/installed-10041553/`.
 
-The initial
-installation attempt (10041197) built/installed the wheel but could not import
+The initial installation attempt (10041197) built/installed the wheel but could not import
 the editable `ksgpu` dependency: adding its old site-packages directory does not
 execute that directory's `.pth` hook. The corrected script exposes the existing
 `ksgpu` checkout explicitly while requiring PIRATE itself to load from the new
