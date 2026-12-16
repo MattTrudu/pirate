@@ -1,5 +1,8 @@
 # Combined offline observation search
 
+For CHORD simulations, see the [six sub-band profiles](chord_subbands/README.md)
+and the [ten-beam injection example](ten_beams_dm200/README.md).
+
 This example supplies a supported subscale dedispersion configuration and a
 separate matching grouper configuration. It requires the normal PIRATE GPU
 environment and the `intensity_search_tools` Python package. Run GPU searches in
